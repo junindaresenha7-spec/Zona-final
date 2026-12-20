@@ -17,7 +17,10 @@ const DATA_FILE = process.env.DATA_FILE || path.join(__dirname, 'data.json');
 const GAME_FILE = path.join(__dirname, 'index.html');
 const ORIGINS = (process.env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
 
-const MAX_PLAYERS = 12, MIN_PLAYERS = 2, QUEUE_WAIT = 15000, GRACE = 3000;
+const MAX_PLAYERS = 12, MIN_PLAYERS = 2, QUEUE_WAIT = +process.env.QUEUE_WAIT || 15000, GRACE = 3000;
+const TEAM_SIZE = { solo: 1, duo: 2, squad: 4 };
+const parties = new Map();                // código -> grupo de amigos
+const validMode = m => (m === 'solo' || m === 'duo' || m === 'squad') ? m : null;
 const MAX_FRIENDS = 100, MAX_REQ = 50;
 
 /* ---------- persistência ---------- */
@@ -108,15 +111,15 @@ function roomCode() {
   do { s = crypto.randomBytes(3).toString('hex').toUpperCase().slice(0, 5); } while (rooms.has(s));
   return s;
 }
-function newRoom(priv) {
-  const r = { code: roomCode(), priv: !!priv, leader: null, members: [], state: 'wait', startAt: null, timer: null, ps: new Map(), zone: { x: 0, z: 0 }, t0: 0, tick: null, snap: null };
+function newRoom(priv, mode) {
+  const r = { code: roomCode(), priv: !!priv, mode: mode || 'solo', leader: null, members: [], state: 'wait', startAt: null, timer: null, ps: new Map(), zone: { x: 0, z: 0 }, t0: 0, tick: null, snap: null };
   rooms.set(r.code, r);
   return r;
 }
 const bcast = (r, o, except) => { for (const c of r.members) if (c !== except) send(c, o); };
 function sendRoom(r) {
   bcast(r, {
-    t: 'room', code: r.code, priv: r.priv, leader: r.leader, startAt: r.startAt, now: Date.now(), max: MAX_PLAYERS,
+    t: 'room', code: r.code, priv: r.priv, mode: r.mode, leader: r.leader, startAt: r.startAt, now: Date.now(), max: MAX_PLAYERS,
     members: r.members.map(c => ({ id: c.id, name: db.players[c.id].name, lvl: c.lvl }))
   });
 }
@@ -125,12 +128,34 @@ function setStart(r, ms) {
   r.startAt = Date.now() + ms;
   r.timer = setTimeout(() => startMatch(r), ms);
 }
+/* monta as equipes da sala: grupos de amigos ficam juntos, o resto completa as vagas */
+function buildTeams(r) {
+  const size = TEAM_SIZE[r.mode] || 1;
+  if (size === 1) return r.members.map(c => [c]);
+  const groups = new Map();
+  for (const c of r.members) {
+    const k = c.party ? c.party.code : 's' + c.id;
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(c);
+  }
+  const gs = [...groups.values()].sort((a, b) => b.length - a.length);
+  const teams = [];
+  for (const g of gs) {
+    let t = teams.find(x => x.length + g.length <= size);
+    if (!t) { t = []; teams.push(t); }
+    t.push(...g);
+  }
+  return teams;
+}
+function enough(r) {
+  return r.mode === 'solo' ? r.members.length >= MIN_PLAYERS : buildTeams(r).length >= 2;
+}
 function schedule(r) {
   if (r.state !== 'wait') return;
   const n = r.members.length;
   if (n >= MAX_PLAYERS) { if (!r.startAt || r.startAt - Date.now() > 3000) setStart(r, 3000); }
-  else if (!r.priv && n >= MIN_PLAYERS) { if (!r.startAt) setStart(r, QUEUE_WAIT); }
-  else if (n < MIN_PLAYERS || r.priv) { clearTimeout(r.timer); r.timer = null; r.startAt = null; }
+  else if (!r.priv && enough(r)) { if (!r.startAt) setStart(r, QUEUE_WAIT); }
+  else if (!enough(r) || r.priv) { clearTimeout(r.timer); r.timer = null; r.startAt = null; }
 }
 function destroyRoom(r) {
   clearTimeout(r.timer); clearInterval(r.tick); clearInterval(r.snap);
@@ -163,19 +188,24 @@ function leaveRoom(c) {
   presence(c.id);
 }
 function startMatch(r) {
-  if (r.state !== 'wait' || r.members.length < MIN_PLAYERS) { r.timer = null; r.startAt = null; return; }
+  if (r.state !== 'wait' || !enough(r)) { r.timer = null; r.startAt = null; return; }
   r.state = 'play'; r.timer = null;
   const seed = crypto.randomInt(1, 2 ** 31);
   r.zone = { x: Math.round((Math.random() * 30 - 15) * 10) / 10, z: Math.round((Math.random() * 30 - 15) * 10) / 10 };
   r.t0 = Date.now();
-  const n = r.members.length, off = Math.random() * 6.283, list = [];
-  r.members.forEach((c, i) => {
-    const a = off + i / n * 6.283 + (Math.random() - .5) * .25, x = Math.cos(a) * 75, z = Math.sin(a) * 75;
-    const yaw = Math.atan2(x, z);
-    r.ps.set(c.id, { id: c.id, name: db.players[c.id].name, x, y: 0, z, yaw, pitch: 0, w: 0, sp: 0, cr: 0, hp: 100, alive: true, k: 0, healAt: 0, healN: 0, bucket: 16, bt: Date.now(), shB: 40, shT: Date.now(), lastSt: 0 });
-    list.push({ id: c.id, name: db.players[c.id].name, skin: c.skin, x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10, yaw: Math.round(yaw * 100) / 100 });
+  const teams = buildTeams(r), nt = teams.length, n = r.members.length, off = Math.random() * 6.283, list = [];
+  teams.forEach((tm, ti) => {
+    const a = off + ti / nt * 6.283 + (Math.random() - .5) * .25;
+    const bx = Math.cos(a) * 75, bz = Math.sin(a) * 75, px = -Math.sin(a), pz = Math.cos(a);
+    tm.forEach((c, j) => {
+      const o = (j - (tm.length - 1) / 2) * 4, x = bx + px * o, z = bz + pz * o;
+      const yaw = Math.atan2(x, z);
+      c.team = ti;
+      r.ps.set(c.id, { id: c.id, name: db.players[c.id].name, team: ti, x, y: 0, z, yaw, pitch: 0, w: 0, sp: 0, cr: 0, hp: 100, alive: true, k: 0, healAt: 0, healN: 0, bucket: 16, bt: Date.now(), shB: 40, shT: Date.now(), lastSt: 0 });
+      list.push({ id: c.id, name: db.players[c.id].name, skin: c.skin, tm: ti, x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10, yaw: Math.round(yaw * 100) / 100 });
+    });
   });
-  for (const c of r.members) send(c, { t: 'start', you: c.id, seed, zone: r.zone, players: list, total: n });
+  for (const c of r.members) send(c, { t: 'start', you: c.id, seed, zone: r.zone, players: list, total: n, mode: r.mode, teams: nt });
   for (const c of r.members) presence(c.id);
   r.tick = setInterval(() => zoneTick(r), 1000);
   r.snap = setInterval(() => snapshot(r), 70);
@@ -210,14 +240,57 @@ function kill(r, v, by, left) {
   v.alive = false; v.hp = 0;
   if (by) by.k++;
   const alive = [...r.ps.values()].filter(s => s.alive);
-  bcast(r, { t: 'dead', id: v.id, by: by ? by.id : null, rank: alive.length + 1, left: !!left });
-  if (alive.length <= 1 && r.state === 'play') {
+  const at = new Set(alive.map(s => s.team));
+  bcast(r, { t: 'dead', id: v.id, by: by ? by.id : null, rank: at.size + (at.has(v.team) ? 0 : 1), left: !!left });
+  if (at.size <= 1 && r.state === 'play') {
     r.state = 'end';
     clearInterval(r.tick); clearInterval(r.snap);
-    bcast(r, { t: 'end', winner: alive[0] ? alive[0].id : null });
+    bcast(r, { t: 'end', winner: alive[0] ? alive[0].id : null, team: alive[0] ? alive[0].team : null });
     setTimeout(() => { if (rooms.get(r.code) === r) destroyRoom(r); }, 30000);
     for (const c of r.members) presence(c.id);
   }
+}
+
+/* ---------- grupos (duo / esquadrão) ---------- */
+const pmembers = p => p.members.map(c => ({ id: c.id, name: db.players[c.id].name, lvl: c.lvl, skin: c.skin }));
+function pushParty(p) {
+  const o = { t: 'party', code: p.code, leader: p.leader, mode: p.mode, size: TEAM_SIZE[p.mode], members: pmembers(p) };
+  for (const c of p.members) send(c, o);
+}
+function newParty(c, mode) {
+  let code;
+  do { code = 'P' + crypto.randomBytes(3).toString('hex').toUpperCase().slice(0, 5); } while (parties.has(code));
+  const p = { code, leader: c.id, mode, members: [c] };
+  parties.set(code, p); c.party = p;
+  return p;
+}
+function leaveParty(c) {
+  const p = c.party;
+  if (!p) return;
+  c.party = null;
+  p.members = p.members.filter(x => x !== c);
+  send(c, { t: 'party', none: 1 });
+  if (c.room && c.room.state === 'wait') leaveRoom(c);
+  if (p.members.length <= 1) {
+    for (const m of p.members) { m.party = null; send(m, { t: 'party', none: 1 }); }
+    parties.delete(p.code);
+    return;
+  }
+  if (p.leader === c.id) p.leader = p.members[0].id;
+  pushParty(p);
+}
+function joinGroup(list, r) {
+  if (r.state !== 'wait') { for (const c of list) err(c, 'room_gone'); return false; }
+  if (r.members.length + list.filter(c => c.room !== r).length > MAX_PLAYERS) { err(list[0], 'room_full'); return false; }
+  for (const c of list) {
+    if (c.room === r) continue;
+    leaveRoom(c);
+    r.members.push(c); c.room = r;
+    if (!r.leader) r.leader = c.id;
+  }
+  schedule(r); sendRoom(r);
+  for (const c of list) presence(c.id);
+  return true;
 }
 
 /* ---------- mensagens do jogo ---------- */
@@ -245,7 +318,7 @@ function gameMsg(c, m) {
     bcast(r, { t: 'shot', i: c.id, w: s.w, a, b }, c);
   } else if (m.t === 'hit') {
     const v = r.ps.get(String(m.to));
-    if (!s.alive || !v || !v.alive || v === s || now < r.t0 + GRACE) return;
+    if (!s.alive || !v || !v.alive || v === s || v.team === s.team || now < r.t0 + GRACE) return;
     const w = WP[s.w] || WP[0];
     s.bucket = Math.min(16, s.bucket + (now - s.bt) / 1000 * (w.pl / w.rt * 1.6)); s.bt = now;
     if (s.bucket < 1) return; s.bucket--;
@@ -265,7 +338,7 @@ function gameMsg(c, m) {
 /* ---------- mensagens gerais ---------- */
 function bind(c, p) {
   const old = online.get(p.id);
-  if (old && old !== c) { send(old, { t: 'kicked' }); old.id = null; try { old.ws.close(); } catch (e) {} }
+  if (old && old !== c) { send(old, { t: 'kicked' }); leaveRoom(old); leaveParty(old); old.id = null; try { old.ws.close(); } catch (e) {} }
   c.id = p.id; online.set(p.id, c);
   send(c, Object.assign({ t: 'welcome', id: p.id, name: p.name, token: p.token }, payload(p), { t: 'welcome' }));
   presence(p.id);
@@ -343,13 +416,72 @@ function handle(c, m) {
     }
     case 'fget': return send(c, payload(me));
     case 'queue': {
-      let r = null, best = -1;
-      for (const x of rooms.values()) if (!x.priv && x.state === 'wait' && x.members.length < MAX_PLAYERS && x.members.length > best) { r = x; best = x.members.length; }
+      const p = c.party;
+      let mode = validMode(m.mode) || 'solo', group = [c];
+      if (p) {
+        if (p.leader !== c.id) return err(c, 'not_leader');
+        mode = p.mode; group = p.members.slice();
+        if (group.some(x => x.room && x.room.state !== 'wait')) return err(c, 'busy');
+      }
       if (c.room && c.room.state === 'wait' && !c.room.priv) return sendRoom(c.room);
-      if (!r) r = newRoom(false);
-      return void joinRoom(c, r);
+      let r = null, best = -1;
+      for (const x of rooms.values()) {
+        if (!x.priv && x.mode === mode && x.state === 'wait' && x.members.length + group.length <= MAX_PLAYERS && x.members.length > best) { r = x; best = x.members.length; }
+      }
+      if (!r) r = newRoom(false, mode);
+      return void joinGroup(group, r);
     }
-    case 'leave': return leaveRoom(c);
+    case 'leave': {
+      const p = c.party;
+      if (p && c.room && c.room.state === 'wait') {
+        if (p.leader === c.id) {
+          const rm = c.room;
+          for (const x of p.members.slice()) if (x.room === rm) { leaveRoom(x); if (x !== c) send(x, { t: 'rleft' }); }
+          return;
+        }
+        return leaveParty(c);
+      }
+      return leaveRoom(c);
+    }
+    case 'pinvite': {
+      if (!me.friends.includes(String(m.id))) return err(c, 'not_friend');
+      const tc = online.get(String(m.id));
+      if (!tc) return err(c, 'offline');
+      if (tc.room) return err(c, 'busy');
+      if (tc.party) return err(c, 'in_party');
+      if (c.room) return err(c, 'busy');
+      let p = c.party;
+      if (p && p.leader !== c.id) return err(c, 'not_leader');
+      const mode = validMode(m.mode);
+      if (!p) p = newParty(c, (mode && mode !== 'solo') ? mode : 'duo');
+      else if (mode && mode !== 'solo' && mode !== p.mode && p.members.length <= TEAM_SIZE[mode]) p.mode = mode;
+      if (p.mode === 'solo') p.mode = 'duo';
+      if (p.members.length >= TEAM_SIZE[p.mode]) return err(c, 'party_full');
+      pushParty(p);
+      send(tc, { t: 'pinvite', from: pub(me.id), party: p.code, mode: p.mode });
+      return send(c, { t: 'ok', code: 'invited', name: db.players[tc.id].name });
+    }
+    case 'pjoin': {
+      const p = parties.get(String(m.party || '').toUpperCase());
+      if (!p) return err(c, 'party_gone');
+      if (c.party === p) return;
+      if (c.room) return err(c, 'busy');
+      if (p.members.length >= TEAM_SIZE[p.mode]) return err(c, 'party_full');
+      if (p.members.some(x => x.room)) return err(c, 'busy');
+      if (c.party) leaveParty(c);
+      p.members.push(c); c.party = p;
+      return pushParty(p);
+    }
+    case 'pleave': return leaveParty(c);
+    case 'pmode': {
+      const p = c.party, mode = validMode(m.mode);
+      if (!p || !mode) return;
+      if (p.leader !== c.id) return err(c, 'not_leader');
+      if (p.members.some(x => x.room)) return err(c, 'busy');
+      if (p.members.length > TEAM_SIZE[mode]) return err(c, 'party_big');
+      p.mode = mode;
+      return pushParty(p);
+    }
     case 'join': {
       const r = rooms.get(String(m.room || '').toUpperCase());
       if (!r) return err(c, 'room_gone');
@@ -409,7 +541,7 @@ wss.on('connection', ws => {
   ws.on('close', () => {
     clearInterval(flood);
     if (c.id) {
-      leaveRoom(c);
+      leaveRoom(c); leaveParty(c);
       if (online.get(c.id) === c) { online.delete(c.id); presence(c.id); }
     }
   });
