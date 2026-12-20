@@ -523,6 +523,14 @@ const server = http.createServer((req, res) => {
       res.end(d);
     });
   }
+  const ST = { '/manifest.json': 'application/manifest+json', '/sw.js': 'text/javascript', '/icon-192.png': 'image/png', '/icon-512.png': 'image/png' };
+  if (ST[url]) {
+    return fs.readFile(path.join(__dirname, url.slice(1)), (e, d) => {
+      if (e) { res.writeHead(404); return res.end('404'); }
+      res.writeHead(200, { 'content-type': ST[url], 'cache-control': url === '/sw.js' ? 'no-cache' : 'public, max-age=3600' });
+      res.end(d);
+    });
+  }
   res.writeHead(404); res.end('404');
 });
 const wss = new WebSocketServer({
