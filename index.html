@@ -1133,32 +1133,125 @@ d.innerHTML=w<0?(i+1)+' · <small>vazio</small>':(i+1)+' · '+WP[w].n+'<br><smal
 /* loop */
 init();show('ZONA FINAL 3D','12 jogadores, 1 sobrevivente. Elimine os 11 bots e fique dentro da zona segura.<br><br>Celular: arraste à esquerda para andar, à direita para mirar e use os botões.<br>PC: WASD, mouse, Espaço, R recarrega, H cura, Shift corre, botão direito mira.','INICIAR');
 let last=performance.now();
-function mkBot2(i,fck,hi){const e=mkBotOld(i,fck),up=e.up,g=e.g,M_=e.mats,V=THREE.Vector3;let tc=0;const au=g=>{if(!g.userData.uvd){g.userData.uvd=1;g.computeBoundingBox();const z=g.boundingBox.getSize(new V());uvS(g,Math.max(.5,(z.x+z.z)*3.2),Math.max(.5,z.y*3))}return g};const cnt=o=>{const G=o.geometry;return G?(G.index?G.index.count:G.attributes.position.count)/3:0};
-for(const c of up.children.slice())if(c.isMesh){up.remove(c);c.geometry.dispose()}
-e.l.forEach(h=>h.parent&&h.parent.remove(h));let base=0;if(hi)g.traverse(o=>{if(o.isMesh)base+=cnt(o)});
-const bank={},IQ=new THREE.Quaternion(),ON=new V(1,1,1),bk=(geo,mi,p,q,s)=>{au(geo);tc+=cnt({geometry:geo});geo.applyMatrix4(new THREE.Matrix4().compose(p,q||IQ,s||ON));(bank[mi]=bank[mi]||[]).push(geo)};
-const sp=(r,mi,x,y,z)=>bk(new THREE.SphereGeometry(r,hi?48:10,hi?32:8),mi,new V(x,y,z)),
-limb=(A,B,r1,r2,mi)=>{const d=B.clone().sub(A);bk(new THREE.CylinderGeometry(r2,r1,d.length(),hi?48:10,hi?12:1),mi,A.clone().add(B).multiplyScalar(.5),new THREE.Quaternion().setFromUnitVectors(new V(0,1,0),d.normalize()))},
-lat=(pts,mi,sx,sz,n,np)=>{let P2=pts.map(a=>new THREE.Vector2(a[0],a[1]));if(np)P2=new THREE.SplineCurve(P2).getPoints(np-1).map(p=>new THREE.Vector2(Math.max(0,p.x),p.y));bk(new THREE.LatheGeometry(P2,n||18),mi,new V(0,0,0),IQ,new V(sx,1,sz))};
-if(!hi)lat([[0,-.02],[.15,0],[.185,.1],[.17,.25],[.18,.4],[.235,.55],[.25,.62],[.2,.7],[.08,.76],[0,.78]],0,1.05,.62);
-lat([[.2,.3],[.215,.42],[.262,.56],[.256,.64]],2,1.05,.7,hi?192:18,hi?40:0);
-bk(new THREE.CylinderGeometry(.2,.2,.07,18),3,new V(0,.12,0),IQ,new V(1.05,1,.66));bk(new THREE.BoxGeometry(.07,.06,.03),2,new V(0,.12,.14));
-bk(RG(.3,.27,.06),2,new V(0,.45,.16));bk(RG(.3,.27,.06),2,new V(0,.45,-.16));
-for(const x of[-.11,0,.11])bk(RG(.09,.11,.06),3,new V(x,.25,.17));
-for(const s of[-1,1])sp(.075,2,s*.26,.62,0);
-limb(new V(0,.72,0),new V(0,.84,0),.065,.052,1);if(hi)bk(new THREE.TorusGeometry(.075,.02,12,48),0,new V(0,.73,0),new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI/2,0,0)));
-const gx=-.12,gy=.47,gz=.38,arm=(sd,Hh)=>{const S=new V(sd*.255,.6,0),d=Hh.clone().sub(S),L=Math.min(d.length(),.69);d.normalize();const Hp=S.clone().addScaledVector(d,L),a=.36,f=.34,x=(a*a-f*f+L*L)/(2*L),h=Math.sqrt(Math.max(0,a*a-x*x)),pl=new V(sd*.6,-1,-.15);pl.addScaledVector(d,-pl.dot(d)).normalize();const E=S.clone().addScaledVector(d,x).addScaledVector(pl,h);
-limb(S,E,.058,.048,0);sp(.052,0,E.x,E.y,E.z);limb(E,Hp,.045,.036,1);sp(.05,3,Hp.x,Hp.y,Hp.z);if(hi){const sd2=new V(0,1,0).cross(d).normalize();for(let k=-2;k<=2;k++){const b0=Hp.clone().addScaledVector(sd2,k*.017).addScaledVector(d,.035),b1=b0.clone().addScaledVector(d,k==-2?.03:.055).addScaledVector(sd2,k==-2?-.03:0);limb(b0,b1,.012,.009,3)}}};
+function mkBot2(i,fck,hi){
+const e=mkBotOld(i,fck),up=e.up,g=e.g,hd=e.hd,M=e.mats,V=THREE.Vector3,Q=THREE.Quaternion,IQ=new Q(),ONE=new V(1,1,1);
+const dsp=o=>{if(o.geometry)o.geometry.dispose()};
+for(const c of up.children.slice())if(c.isMesh){up.remove(c);dsp(c)}
+for(const c of hd.children.slice()){hd.remove(c);c.traverse(dsp)}
+e.l.forEach(h=>h.parent&&h.parent.remove(h));
+hd.scale.setScalar(1.08);hd.position.y=.685;
+const SG=hi?40:12,SS=hi?28:9;let tris=0;
+/* ---- ferramentas de geometria ---- */
+const flat=G=>{const n=G.index?G.toNonIndexed():G;n.computeVertexNormals();return n};
+const rbox=(w,h,d,r)=>{r=Math.min(r,w/2,h/2,d/2)*.98;const sb=Math.min(w,h,d)<.04?1:(hi?3:2),G=new THREE.BoxGeometry(w,h,d,sb,sb,sb),p=G.attributes.position,ix=w/2-r,iy=h/2-r,iz=d/2-r,v=new V(),c=new V();
+for(let k=0;k<p.count;k++){v.set(p.getX(k),p.getY(k),p.getZ(k));c.set(Math.max(-ix,Math.min(ix,v.x)),Math.max(-iy,Math.min(iy,v.y)),Math.max(-iz,Math.min(iz,v.z)));v.sub(c);if(v.lengthSq()>1e-12){v.normalize().multiplyScalar(r);}p.setXYZ(k,c.x+v.x,c.y+v.y,c.z+v.z)}return flat(G)};
+const sph=(rx,ry,rz,sg)=>{sg=sg||(Math.max(rx,ry,rz)<.03&&!hi?6:SS);const G=new THREE.SphereGeometry(1,sg,Math.max(5,(sg*.7)|0));G.scale(rx,ry,rz);return G.toNonIndexed()};
+const cyl=(r1,r2,len,sg,open)=>{const G=new THREE.CylinderGeometry(r2,r1,len,sg||SG,1,!!open);return G.toNonIndexed()};
+const loft=(S,pw,cap,sg)=>{sg=sg||SG;const pos=[],idx=[];for(const s of S)for(let k=0;k<=sg;k++){const a=k/sg*6.2832,c=Math.cos(a),n=Math.sin(a);pos.push((s.x||0)+Math.sign(c)*Math.pow(Math.abs(c),2/pw)*s.rx,s.y,(s.z||0)+Math.sign(n)*Math.pow(Math.abs(n),2/pw)*s.rz)}
+for(let r=0;r<S.length-1;r++)for(let k=0;k<sg;k++){const a=r*(sg+1)+k,b=a+sg+1;idx.push(a,b,a+1,b,b+1,a+1)}
+if(cap){const t=S[S.length-1],b=S[0],ti=pos.length/3;pos.push(t.x||0,t.y,t.z||0);const bi=ti+1;pos.push(b.x||0,b.y,b.z||0);const lr=(S.length-1)*(sg+1);for(let k=0;k<sg;k++){idx.push(ti,lr+k+1,lr+k);idx.push(bi,k,k+1)}}
+const G=new THREE.BufferGeometry();G.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));G.setIndex(idx);return flatSm(G)};
+const flatSm=G=>{G.computeVertexNormals();return G.toNonIndexed()};
+const along=(A,B,G,len)=>{const d=B.clone().sub(A),m=new THREE.Matrix4().compose(A.clone().add(B).multiplyScalar(.5),new Q().setFromUnitVectors(new V(0,1,0),d.clone().normalize()),ONE);G.applyMatrix4(m);return G};
+const mkBank=off=>({off:off||new V(),a:{}});
+const put=(bk,mi,G,p,q,s)=>{G=G.index?G.toNonIndexed():G;if(!G.attributes.normal)G.computeVertexNormals();const m=new THREE.Matrix4().compose(p||new V(),q||IQ,s||ONE);G.applyMatrix4(m);G.applyMatrix4(new THREE.Matrix4().makeTranslation(bk.off.x,bk.off.y,bk.off.z));tris+=G.attributes.position.count/3;(bk.a[mi]=bk.a[mi]||[]).push(G)};
+const rot=(x,y,z)=>new Q().setFromEuler(new THREE.Euler(x||0,y||0,z||0));
+const limb=(bk,mi,A,B,r1,r2,sg)=>{const L=A.distanceTo(B),G=cyl(r1,r2,L,sg||SG);along(A,B,G);put(bk,mi,G)};
+const uvs=G=>{const p=G.attributes.position,n=G.attributes.normal,uv=new Float32Array(p.count*2);for(let i=0;i+2<p.count;i+=3){let ax=0,ay=0,az=0;for(let j=0;j<3;j++){ax+=n.getX(i+j);ay+=n.getY(i+j);az+=n.getZ(i+j)}ax=Math.abs(ax);ay=Math.abs(ay);az=Math.abs(az);
+for(let j=0;j<3;j++){const x=p.getX(i+j),y=p.getY(i+j),z=p.getZ(i+j);let u,v;if(ay>=ax&&ay>=az){u=x;v=z}else if(ax>=az){u=z;v=y}else{u=x;v=y}uv[(i+j)*2]=u*1.7;uv[(i+j)*2+1]=v*1.7}}G.setAttribute('uv',new THREE.BufferAttribute(uv,2));return G};
+const flush=(bk,parent,head,pos)=>{for(const k in bk.a){const arr=bk.a[k];let n=0;for(const G of arr)n+=G.attributes.position.count;const P=new Float32Array(n*3),N=new Float32Array(n*3);let o=0;for(const G of arr){P.set(G.attributes.position.array,o*3);N.set(G.attributes.normal.array,o*3);o+=G.attributes.position.count;G.dispose()}
+const G=new THREE.BufferGeometry();G.setAttribute('position',new THREE.BufferAttribute(P,3));G.setAttribute('normal',new THREE.BufferAttribute(N,3));uvs(G);const m=new THREE.Mesh(G,M[k]);if(head)m.userData.head=1;if(pos)m.position.copy(pos);parent.add(m)}bk.a={}};
+/* materiais extras (olhos e boca) */
+const mx=c=>{const m=new THREE.MeshStandardMaterial({color:c,roughness:.5});M.push(m);return M.length-1};
+const iEW=mx(0xf1eee6),iIR=mx(0x2a1c12),iMO=mx(0x8a4a42);
+const SH=0,SK=1,GE=2,DK=3,HR=4,HT=5,PN=6,PA=7,BK=8,BT=9,RP=10;
+/* ============ PERNAS ============ */
+const l=[],kn=[];
+for(const sx of[-.1,.1]){
+const h=new THREE.Group();h.position.set(sx,.82,0);const k=new THREE.Group();k.position.y=-.42;h.add(k);
+const bh=mkBank(new V(-sx,-.82,0)),bk=mkBank(new V(-sx,-.4,0));
+/* coxa */
+put(bh,PN,loft([{y:.9,rx:.108,rz:.118,x:sx,z:0},{y:.78,rx:.106,rz:.116,x:sx,z:.005},{y:.62,rx:.097,rz:.106,x:sx,z:.008},{y:.5,rx:.083,rz:.09,x:sx,z:.004},{y:.42,rx:.075,rz:.082,x:sx,z:.0}],2.3));
+if(sx<0){/* coldre na coxa direita */
+put(bh,DK,rbox(.045,.2,.1,.014),new V(sx-.108,.68,.03));put(bh,DK,rbox(.05,.075,.11,.014),new V(sx-.112,.8,.03));
+for(const yy of[.72,.6]){put(bh,DK,loft([{y:yy-.014,rx:.117,rz:.126,x:sx,z:.005},{y:yy+.014,rx:.117,rz:.126,x:sx,z:.005}],2.3))}
+put(bh,DK,rbox(.03,.03,.03,.01),new V(sx-.13,.76,.06))}
+else{/* bolso cargo na coxa esquerda */
+put(bh,PN,rbox(.05,.17,.13,.016),new V(sx+.112,.66,.02));put(bh,PN,rbox(.056,.05,.135,.016),new V(sx+.112,.76,.02));put(bh,DK,rbox(.012,.03,.02,.005),new V(sx+.142,.74,.09))}
+/* joelho e canela (grupo do joelho) */
+put(bk,PN,loft([{y:.42,rx:.074,rz:.082,x:sx,z:0},{y:.34,rx:.068,rz:.078,x:sx,z:-.006},{y:.24,rx:.06,rz:.07,x:sx,z:-.004},{y:.16,rx:.058,rz:.066,x:sx,z:.0},{y:.115,rx:.07,rz:.076,x:sx,z:.006},{y:.095,rx:.07,rz:.076,x:sx,z:.008}],2.2));
+put(bk,DK,rbox(.105,.125,.05,.02),new V(sx,.43,.083));/* joelheira */
+l.push(h);kn.push(k);g.add(h);
+flush(bh,h,0);flush(bk,k,0);
+/* bota (malha própria, y<-.3 para o sistema de roupas reconhecer) */
+const bb=mkBank(new V(-sx,-.04,-.04));
+put(bb,DK,cyl(.064,.058,.19,SG),new V(sx,.12,-.005));
+put(bb,DK,rbox(.118,.078,.27,.03),new V(sx,.058,.07));
+put(bb,DK,sph(.056,.04,.06),new V(sx,.075,.168));
+put(bb,DK,rbox(.1,.03,.1,.012),new V(sx,.18,.03));
+for(let q=0;q<3;q++)put(bb,DK,rbox(.07,.012,.012,.004),new V(sx,.1+q*.032,.054));
+{const bm=new THREE.Group();flush(bb,bm,0);for(const c of bm.children.slice()){c.position.set(0,-.36,.04);k.add(c)}}
+const sb=mkBank(new V(-sx,-.005,-.045));put(sb,DK,rbox(.124,.032,.285,.012),new V(sx,.015,.075));
+{const bm=new THREE.Group();flush(sb,bm,0);for(const c of bm.children.slice()){c.position.set(0,-.395,.045);k.add(c)}}
+}
+e.l=l;e.kn=kn;
+/* ============ TRONCO ============ */
+const bu=mkBank(new V(0,-.8,0));
+put(bu,PN,loft([{y:.7,rx:.185,rz:.112},{y:.8,rx:.19,rz:.118},{y:.92,rx:.182,rz:.116},{y:1.04,rx:.17,rz:.105}],2.3));
+put(bu,SH,loft([{y:.98,rx:.166,rz:.1},{y:1.1,rx:.176,rz:.104},{y:1.24,rx:.205,rz:.118,z:.004},{y:1.36,rx:.226,rz:.118},{y:1.43,rx:.214,rz:.105},{y:1.485,rx:.1,rz:.082},{y:1.52,rx:.066,rz:.066}],2.5));
+/* cinto */
+put(bu,DK,loft([{y:.925,rx:.192,rz:.122},{y:.985,rx:.192,rz:.122}],2.4));
+put(bu,GE,rbox(.07,.1,.055,.015),new V(.17,.93,.07));put(bu,GE,rbox(.075,.05,.06,.015),new V(.17,.975,.07));
+put(bu,GE,rbox(.07,.1,.055,.015),new V(-.0,.93,-.13));
+put(bu,DK,rbox(.06,.05,.02,.006),new V(0,.955,.125));
+/* colete tático (placas) */
+put(bu,GE,loft([{y:1.04,rx:.208,rz:.128},{y:1.15,rx:.214,rz:.133},{y:1.3,rx:.236,rz:.137},{y:1.4,rx:.238,rz:.125},{y:1.44,rx:.2,rz:.1}],2.6));
+put(bu,GE,rbox(.38,.37,.09,.03),new V(0,1.255,.137));put(bu,GE,rbox(.38,.37,.075,.03),new V(0,1.255,-.128));
+for(const s of[-1,1])put(bu,GE,rbox(.09,.03,.3,.012),new V(s*.125,1.452,0),rot(0,0,-s*.2));
+for(const x of[-.125,0,.125]){put(bu,GE,rbox(.105,.12,.07,.016),new V(x,1.13,.205));put(bu,GE,rbox(.11,.045,.076,.016),new V(x,1.195,.207));put(bu,DK,rbox(.02,.036,.016,.005),new V(x,1.18,.248))}
+put(bu,DK,rbox(.22,.026,.02,.008),new V(0,1.33,.186));put(bu,DK,rbox(.22,.026,.02,.008),new V(0,1.4,.182));
+put(bu,GE,rbox(.07,.1,.05,.014),new V(-.17,1.3,.19));
+put(bu,GE,rbox(.3,.2,.045,.02),new V(0,1.2,-.19));put(bu,DK,rbox(.1,.022,.03,.008),new V(0,1.44,-.17));
+for(const s of[-1,1])put(bu,DK,rbox(.02,.1,.02,.006),new V(s*.14,1.405,.175));
+/* ============ BRAÇOS (cinemática inversa) ============ */
+const gx=-.12,gy=1.27,gz=.38;
+const arm=(sd,Hh)=>{const S=new V(sd*.238,1.395,0),d=Hh.clone().sub(S),L=Math.min(d.length(),.7);d.normalize();const Hp=S.clone().addScaledVector(d,L),a=.33,f=.31,xx=(a*a-f*f+L*L)/(2*L),hh=Math.sqrt(Math.max(0,a*a-xx*xx));
+const pl=new V(sd*.6,-1,-.15);pl.addScaledVector(d,-pl.dot(d)).normalize();const E=S.clone().addScaledVector(d,xx).addScaledVector(pl,hh);
+const Mm=S.clone().lerp(E,.55);
+put(bu,SH,sph(.066,.07,.068),S);limb(bu,SH,S,Mm,.064,.062);limb(bu,SH,S.clone().lerp(E,.5),S.clone().lerp(E,.57),.066,.066);
+limb(bu,SK,Mm,E,.055,.048);put(bu,SK,sph(.049,.049,.049),E);
+const dd=Hp.clone().sub(E).normalize(),Wp=Hp.clone().addScaledVector(dd,-.085);limb(bu,SK,E,Wp,.048,.04);
+limb(bu,DK,Wp.clone().addScaledVector(dd,-.01),Wp.clone().addScaledVector(dd,.05),.047,.05);
+const qh=new Q().setFromUnitVectors(new V(0,0,1),dd),hp=Wp.clone().addScaledVector(dd,.085);
+put(bu,DK,rbox(.092,.05,.115,.02),hp,qh);
+const sdv=new V(0,1,0).cross(dd).normalize();
+for(let q=-1.5;q<=1.5;q++){const fp=Wp.clone().addScaledVector(dd,.15).addScaledVector(sdv,q*.022);put(bu,DK,rbox(.02,.03,.05,.008),fp,qh)}
+put(bu,DK,rbox(.026,.026,.07,.01),Wp.clone().addScaledVector(dd,.07).addScaledVector(sdv,sd*-.055).add(new V(0,.02,0)),qh);
+if(sd<0){const Pp=S.clone().lerp(E,.2);put(bu,BK,rbox(.02,.1,.085,.006),new V(Pp.x+sd*.072,Pp.y,Pp.z));put(bu,RP,rbox(.022,.065,.062,.006),new V(Pp.x+sd*.078,Pp.y,Pp.z))}};
 arm(-1,new V(gx,gy-.1,gz-.08));arm(1,new V(gx,gy-.06,gz+.08));
-for(const k in bank)up.add(new THREE.Mesh(mergeG(bank[k]),M_[k]));
-const l=[],kn=[];for(const sx of[-.1,.1]){const h=new THREE.Group();h.position.set(sx,.82,0);const mk=(geo,mi,x,y,z,p)=>{au(geo);tc+=cnt({geometry:geo});const o=new THREE.Mesh(geo,M_[mi]);o.position.set(x,y,z);p.add(o)};
-mk(new THREE.SphereGeometry(.105,hi?48:10,hi?32:8),6,0,0,0,h);mk(new THREE.CylinderGeometry(.1,.075,.44,hi?48:10,hi?12:1),6,0,-.22,0,h);
-const k=new THREE.Group();k.position.y=-.42;h.add(k);
-mk(new THREE.SphereGeometry(.072,hi?48:10,hi?32:8),6,0,0,0,k);mk(new THREE.CylinderGeometry(.065,.048,.4,hi?48:10,hi?12:1),6,0,-.2,0,k);mk(RG(.13,.1,.06),2,0,.01,.075,k);
-mk(new THREE.CylinderGeometry(.062,.07,.14,hi?48:10,hi?12:1),3,0,-.33,0,k);mk(RG(.12,.11,.27),3,0,-.36,.05,k);mk(RG(.13,.04,.29),3,0,-.4,.05,k);
-g.add(h);l.push(h);kn.push(k)}
-if(hi){const rem=100000-base-tc,np=80,ns=Math.max(32,Math.round(rem/(2*(np-1)))),P2=new THREE.SplineCurve([[0,-.02],[.15,0],[.185,.1],[.17,.25],[.18,.4],[.235,.55],[.25,.62],[.2,.7],[.08,.76],[0,.78]].map(a=>new THREE.Vector2(a[0],a[1]))).getPoints(np-1).map(p=>new THREE.Vector2(Math.max(0,p.x),p.y)),t=new THREE.Mesh(au(new THREE.LatheGeometry(P2,ns)),M_[0]);t.scale.set(1.05,1,.62);up.add(t);window.HERO_TRIS=Math.round(base+tc+ns*2*(np-1))}
-e.l=l;e.kn=kn;return e}
+flush(bu,up,0);
+/* ============ CABEÇA ============ */
+const bh2=mkBank();
+limb(bh2,SK,new V(0,-.05,0),new V(0,.1,.006),.057,.05);
+put(bh2,SK,loft([{y:.04,rx:.026,rz:.038,z:.066},{y:.07,rx:.05,rz:.056,z:.052},{y:.105,rx:.07,rz:.078,z:.034},{y:.145,rx:.082,rz:.094,z:.014},{y:.2,rx:.085,rz:.1,z:.004},{y:.245,rx:.075,rz:.09,z:0},{y:.278,rx:.048,rz:.058,z:0},{y:.292,rx:.0,rz:.0,z:0}],2.15,true));
+put(bh2,SK,sph(.017,.021,.023),new V(0,.14,.1));
+for(const s of[-1,1]){
+put(bh2,HR,rbox(.042,.011,.014,.004),new V(s*.037,.208,.094),rot(0,0,-s*.14));
+put(bh2,iEW,sph(.0145,.0105,.008,10),new V(s*.036,.182,.09));put(bh2,iIR,sph(.0078,.0078,.005,8),new V(s*.036,.182,.0975));
+put(bh2,SK,sph(.011,.027,.02),new V(s*.087,.165,-.002));}
+{const HG=new THREE.SphereGeometry(1,SS,Math.max(6,(SS*.7)|0),Math.PI-.12,Math.PI+.24,0,2.05);HG.scale(.09,.114,.105);put(bh2,HR,HG,new V(0,.176,-.006))}
+put(bh2,iMO,rbox(.042,.007,.012,.003),new V(0,.098,.094));
+/* capacete */
+put(bh2,HT,loft([{y:.222,rx:.123,rz:.137,z:.003},{y:.252,rx:.126,rz:.14,z:.004},{y:.292,rx:.116,rz:.13,z:.004},{y:.326,rx:.092,rz:.106,z:.004},{y:.348,rx:.056,rz:.066,z:.004},{y:.358,rx:.0,rz:.0,z:.004}],2.2,true));
+put(bh2,DK,loft([{y:.224,rx:.128,rz:.142,z:.003},{y:.252,rx:.1305,rz:.1445,z:.004}],2.2));
+put(bh2,DK,rbox(.052,.045,.03,.01),new V(0,.318,.138));put(bh2,DK,rbox(.2,.022,.02,.006),new V(0,.262,.141));
+put(bh2,DK,rbox(.13,.052,.05,.014),new V(0,.292,.15),rot(-.45,0,0));
+for(const s of[-1,1]){put(bh2,BK,cyl(.027,.027,.03,12),new V(s*.033,.292,.175),rot(Math.PI/2-.45,0,0));put(bh2,DK,rbox(.022,.05,.09,.008),new V(s*.128,.285,.0))}
+for(const s of[-1,1]){limb(bh2,DK,new V(s*.122,.232,.012),new V(s*.058,.062,.058),.0075,.0075,6);limb(bh2,DK,new V(s*.122,.232,.012),new V(s*.108,.17,-.03),.0075,.0075,6)}
+put(bh2,DK,rbox(.075,.02,.04,.008),new V(0,.062,.064));
+flush(bh2,hd,1);
+e.hd=hd;window.HERO_TRIS=tris;
+return e}
 const mfl=new THREE.PointLight(0xffc766,0,14);mfl.position.set(.2,-.1,-.9);cam.add(mfl);
 let fc=0,ft=0;const fpsEl=$('fps');
 function loop(n){requestAnimationFrame(loop);fc++;if(n-ft>=500){const f=Math.round(fc*1000/(n-ft));fpsEl.textContent=f+' FPS';fpsEl.style.color=f>=50?'#4f8':f>=30?'#fc3':'#f55';fc=0;ft=n}if(window.CLG)CLG.rotation.y=n*1.2e-5;if(window.WT)WT.offset.set(n*3e-5%1,n*2e-5%1);const dt=Math.min(.05,(n-last)/1000);last=n;
