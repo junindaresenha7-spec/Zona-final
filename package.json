@@ -1,0 +1,9 @@
+{
+  "name": "zona-final-online",
+  "version": "1.0.0",
+  "description": "Servidor multiplayer e sistema de amigos do Zona Final 3D",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=18" },
+  "dependencies": { "ws": "^8.18.0" }
+}
