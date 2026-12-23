@@ -1853,7 +1853,7 @@ function beginMatch(m){
  P={x:me.x,z:me.z,y:0,vy:0,hp:100,yaw:me.yaw,pitch:0,w:0,ammo:30,res:150,kits:2,rl:0,nx:0,k:0,hl:0,ps:0,tm:me.tm};step(P,0,0);P.y=H(P.x,P.z);
  T=0;ZL=0;zx=m.zone.x;zz=m.zone.z;zr=320;dfl=0;withSeed(m.seed,spawnLoot);
  names=[me.name,...others.map(p=>p.name)];
- others.forEach((p,i)=>{const k=skin(p.skin);const b=mkBot2(i,k.cm!==undefined?k.cm:-1);
+ others.forEach((p,i)=>{const k=skin(p.skin);const b=mkBot2(i,k&&k.cm!==undefined?k.cm:-1);
   b.rp=1;b.pid=p.id;b.tm=p.tm;b.nm=p.name;if(p.tm===me.tm)addTag(b,p.name);b.x=p.x;b.z=p.z;step(b,0,0);b.nx=b.x;b.nz=b.z;b.ny=b.cy=H(b.x,b.z);b.ry=b.tyaw=p.yaw+Math.PI;b.hp=100;b.aim=1;
   b.rk=b.rk||0;b.mf=b.mf||0;b.hf=b.hf||0;b.ph=b.ph||0;skinBot(b,p.skin);
   b.g.traverse(o=>{if(o.isMesh&&!o.userData.ns)o.castShadow=true});b.g.position.set(b.x,b.cy,b.z);b.g.rotation.y=b.ry;
@@ -1974,12 +1974,12 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&ZF.want&&
 function setMode(m){if(!MODES[m])return;TM.mode=m;LS.set('zf3d_tm',m);renderMode()}
 function renderMode(){const w=$('wmd');if(w)[...w.children].forEach(b=>b.classList.toggle('on',b.dataset.m===TM.mode));renderSlots()}
 function renderSlots(){const q=$('sq');if(!q)return;const n=MODES[TM.mode],sl=[...q.children],oth=ZF.party?ZF.party.members.filter(x=>x.id!==ZF.id):[];
- sl.forEach((s,i)=>{s.style.display=i<n?'':'none';if(i==0)return;const o=oth[i-1];s.textContent=o?o.name.slice(0,6):(ZF.mode=='online'?'+':'🤖');s.style.fontSize=o?'8px':'';s.style.borderColor=o?'#4ee06a':''})}
+ sl.forEach((s,i)=>{s.style.display=i<n?'':'none';if(i==0)return;const o=oth[i-1];s.textContent=o?o.name.slice(0,6):'+';s.style.fontSize=o?'8px':'';s.style.borderColor=o?'#4ee06a':''})}
 if($('wmd'))$('wmd').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!b.dataset.m)return;e.stopPropagation();
  if(ZF.mode=='online'&&ZF.party){if(ZF.party.leader!==ZF.id){tt('Só o líder do grupo muda o modo');return}send({t:'pmode',mode:b.dataset.m});return}
  setMode(b.dataset.m)});
 $('sq').addEventListener('click',e=>{const s=e.target.closest('.sl');if(!s||s.classList.contains('me'))return;
- if(ZF.mode!='online'){tt('No modo VS BOTS seus aliados são bots 🤖');return}if(s.textContent=='+')openPanel()});
+ if(s.textContent=='+')document.querySelector('[title="Adicionar amigos"]').click()});
 function onParty(m){ZF.party=m.none?null:m;if(ZF.party)setMode(ZF.party.mode);else renderSlots();renderPanel()}
 function showPInvite(m){if(state!='menu'||ZF.party)return;const b=$('fiv');const d=document.createElement('div');d.className='fvi';
  d.innerHTML='<span><b>'+E(m.from.name)+'</b> convidou você para um grupo <b>'+MNAME[m.mode]+'</b></span><button class="fbt o">ENTRAR</button><button class="fbt">✕</button>';
@@ -2010,6 +2010,101 @@ const _pickLand=window.pickLand;window.pickLand=function(e){_pickLand(e);const L
   tmh.style.display=mates.length?'block':'none';
   tmh.innerHTML=mates.map(b=>{const alive=b.hp>0&&!b.dying,nm=E(String(b.nm||names[bots.indexOf(b)+1]||'Aliado').slice(0,9));
    return '<div class="r"><span>'+(alive?'🟢':'💀')+' '+nm+'</span><span class="b"><i style="width:'+(alive?Math.max(2,Math.min(100,b.hp)):0)+'%"></i></span></div>'}).join('')},250)}
+/* ---------- amigos P2P (sem servidor) + duo/esquad contra bots ---------- */
+(function(){
+let D={};try{D=JSON.parse(LS.get('zf_p2p')||'{}')}catch(e){}
+D.id=D.id||String(10000000+Math.random()*9e7|0);D.fr=D.fr||[];
+const save=()=>LS.set('zf_p2p',JSON.stringify(D));save();
+const PRE='zonafinal3d-',on={},req={},squad={};
+let peer=null,host=null,match=false,sent=new Set();
+const myName=()=>($('nm').value||'').trim().slice(0,12)||'Jogador';
+const tx=(c,o)=>{if(c&&c.open)c.send(o)};
+const all=o=>Object.values(squad).forEach(s=>tx(s.c,o));
+const css=document.createElement('style');css.textContent='#zp{position:fixed;inset:0;z-index:20;background:#050c1aee;display:none;overflow:auto;padding:14px;text-align:left;touch-action:pan-y}#zp>div{max-width:440px;margin:auto}#zp input{flex:1;min-width:0;padding:8px;border-radius:8px;border:0}#zp button{padding:8px 10px;border:0;border-radius:8px;background:#ffb62e;font-weight:800}.zr{display:flex;gap:6px;align-items:center;margin:7px 0}.zr span{flex:1}';document.head.appendChild(css);
+const box=document.body.appendChild(Object.assign(document.createElement('div'),{id:'zp'}));
+function draw(){if(box.style.display!='block')return;const v=($('zq')||{}).value||'';
+ const row=(n,t,b)=>'<div class="zr"><span>'+E(n)+' <small>'+t+'</small></span>'+b+'</div>',btn=(a,id,t)=>'<button data-a="'+a+'" data-id="'+id+'">'+t+'</button>';
+ box.innerHTML='<div><div class="zr"><span><b>👥 AMIGOS</b> '+(peer&&peer.open?'🟢':'🟡 conectando…')+'</span>'+btn('x','','✕')+'</div><div class="zr"><span>Seu ID: <b>'+D.id+'</b></span>'+btn('cp','','COPIAR')+'</div><div class="zr"><input id="zq" inputmode="numeric" maxlength="8" placeholder="ID do amigo (8 números)" value="'+E(v)+'">'+btn('add','','ADICIONAR')+'</div>'
+ +Object.entries(req).map(([id,r])=>row(r.name,'quer ser seu amigo',btn('ok',id,'ACEITAR'))).join('')
+ +(D.fr.map(f=>row(f.name,squad[f.id]?'no seu grupo':on[f.id]&&on[f.id].open?'online':'offline',btn('inv',f.id,'CONVIDAR')+btn('rm',f.id,'✕'))).join('')||'<p>Nenhum amigo ainda.</p>')
+ +((host||Object.keys(squad).length)?'<div class="zr"><span>'+(host?'No grupo de '+E(host.name)+'. O líder inicia.':'Grupo pronto. Feche e toque em INICIAR.')+'</span>'+btn('out','','SAIR')+'</div>':'')+'</div>'}
+function addF(id,name){const f=D.fr.find(f=>f.id===id);if(f)f.name=name;else D.fr.push({id,name});save()}
+function wire(c){const id=c.peer.slice(PRE.length);
+ c.on('open',()=>{on[id]=c;tx(c,{t:'hi',name:myName()});draw()});
+ c.on('data',m=>{try{got(c,id,m)}catch(e){console.warn(e)}});
+ c.on('close',()=>gone(id,c));c.on('error',()=>gone(id,c))}
+function gone(id,c){if(on[id]!==c)return;delete on[id];
+ if(squad[id]){delete squad[id];if(match)server({t:'dead',id,left:1},id)}
+ if(host&&host.id===id){host=null;if(ZF.active){ZF.active=false;show('CONEXÃO PERDIDA','O líder saiu da partida.','INICIAR')}}
+ renderSlots2();draw()}
+function dial(id,then){const c=on[id];if(c&&c.open)return then&&then(c);
+ if(!peer||!peer.open)return tt('Conectando… tente de novo');
+ const n=peer.connect(PRE+id,{reliable:true});wire(n);if(then)n.on('open',()=>then(n))}
+function renderSlots2(){ZF.party=host||Object.keys(squad).length?{leader:host?host.id:D.id,mode:TM.mode,members:[{id:D.id,name:myName()},...(host?[host]:Object.entries(squad).map(([id,s])=>({id,name:s.name})))]}:null;renderSlots()}
+function got(c,id,m){const f=D.fr.find(f=>f.id===id);
+ if(m.t=='hi'){if(f)addF(id,String(m.name).slice(0,12))}
+ else if(m.t=='req'){req[id]={name:String(m.name).slice(0,12)};tt('👥 '+req[id].name+' quer ser seu amigo')}
+ else if(m.t=='acc'){if(c.asked){addF(id,m.name);tt(m.name+' aceitou! 🎉')}}
+ else if(!f)return;
+ else if(m.t=='inv'){const d=document.createElement('div');d.className='fvi';d.innerHTML='<span><b>'+E(f.name)+'</b> te chamou para '+MNAME[m.mode]+'</span><button class="fbt o">ENTRAR</button>';
+  d.querySelector('button').onclick=()=>{d.remove();if(state!='menu'||!c.open)return;host={id,name:f.name};setMode(m.mode);tx(c,{t:'join',name:myName(),skin:SV.eq});renderSlots2();draw()};$('fiv').appendChild(d);setTimeout(()=>d.remove(),25000)}
+ else if(m.t=='join'){if(!c.invited||Object.keys(squad).length>=MODES[TM.mode]-1)return tx(c,{t:'full'});squad[id]={c,name:f.name,skin:m.skin};tt(f.name+' entrou no grupo');renderSlots2()}
+ else if(m.t=='full'){host=null;renderSlots2();tt('Grupo cheio')}
+ else if(m.t=='leave'){if(squad[id]){delete squad[id];if(match)server({t:'dead',id,left:1},id);renderSlots2()}else if(host&&host.id===id){host=null;renderSlots2()}}
+ else if(host&&host.id===id){if(m.t=='start')beginMatch(m);else if(m.t=='snap')onSnap(m);else if(m.t=='shot')onShot(m);else if(m.t=='hp')onHp(m);else if(m.t=='dead')onDead(m);else if(m.t=='over'){if(ZF.active&&state=='play')end(m.win)}}
+ else if(squad[id]&&match){const b=ZF.rem.get(id);if(!b||b.hp<=0)return;
+  if(m.t=='st'){b.nx=m.x;b.ny=m.y;b.nz=m.z;b.tyaw=m.yaw+Math.PI;b.pitch=m.pitch}
+  else if(m.t=='shot'){const s={...m,i:id};onShot(s);Object.entries(squad).forEach(([k,v])=>k!==id&&tx(v.c,s))}
+  else if(m.t=='hit'){const e=ZF.rem.get(m.to);if(e&&!e.rp&&e.hp>0&&e.tm!==b.tm)hurt(e,m.h?60:22,b)}}
+ draw()}
+/* o que o jogo tenta "enviar ao servidor" vira mensagem direta */
+function server(m,from){
+ if(m.t=='leave'){if(match&&!host)all({t:'over',win:state!='play'&&P.hp>0});else if(host&&ZF.active)tx(on[host.id],{t:'leave'});match=false;return}
+ if(host)return tx(on[host.id],m);
+ if(m.t=='shot')all({...m,i:D.id});
+ else if(m.t=='dead'){const b=ZF.rem.get(from);if(b&&b.hp>0){b.hp=0;die(b,null)}}}
+ZF.ws={readyState:1,send:s=>server(JSON.parse(s)),close(){}};
+ZF.mode='solo';LS.set('zf3d_mode','solo');ZF.want=false;updMode();
+{const o=$('md');o.replaceWith(o.cloneNode(true))}
+function start(){const ids=Object.keys(squad),n=MODES[TM.mode],total=35;
+ const at=()=>{const a=Math.random()*6.28,d=15+Math.random()*230;return{x:Math.cos(a)*d,z:Math.sin(a)*d,yaw:a}};
+ const s=at(),near=i=>({x:s.x+2*i,z:s.z+2,yaw:s.yaw});
+ const pl=[{id:D.id,name:myName(),tm:0,skin:SV.eq,...s}];
+ ids.forEach((id,i)=>pl.push({id,name:squad[id].name,tm:0,skin:squad[id].skin,...near(i+1)}));
+ for(let i=0;pl.length<total;i++)pl.push({id:'b'+i,name:NM[i%NM.length],tm:1+Math.floor(i/n),...at()});
+ const m={t:'start',mode:TM.mode,total,seed:Math.random()*1e9|0,zone:{x:Math.random()*120-60,z:Math.random()*120-60},players:pl};
+ sent=new Set();match=true;ids.forEach(id=>tx(squad[id].c,{...m,you:id}));beginMatch({...m,you:D.id});
+ ZF.rem.forEach((b,id)=>{if(id[0]=='b'){b.rp=0;b.lead=b.tm===0?P:null;b.ally=b.tm===0?1:0;pick(b)}})}
+const lob=window.lobby;window.lobby=function(){if(state!='menu')return lob();
+ if(host)return tt('Só o líder inicia a partida');if(Object.keys(squad).length){try{ac()}catch(e){}return start()}
+ if(TM.mode!='solo'){tt('Convide um amigo para jogar '+MNAME[TM.mode]);return open()}return lob()};
+const hu=window.hurt;window.hurt=function(t,d,by){
+ if(match&&!host&&t&&t.rp&&t.hp>0){if(!by||by===t||by.tm===t.tm)return;t.hp-=d;t.hf=.14;tx(squad[t.pid]&&squad[t.pid].c,{t:'hp',hp:t.hp,by:by===P?D.id:by.pid});if(t.hp<=0)die(t,by);return}
+ return hu(t,d,by)};
+setInterval(()=>{if(!match||host||!ZF.active||state!='play')return;
+ const r=v=>+(+v||0).toFixed(2),p=[[D.id,r(P.x),r(P.y),r(P.z),r(P.yaw),r(P.pitch),0,0,0,P.hp]];
+ ZF.rem.forEach((b,id)=>{if(b.hp>0)p.push([id,r(b.x),r(b.rp?b.ny:H(b.x,b.z)),r(b.z),r(b.g.rotation.y-Math.PI),0,0,0,0,b.hp]);
+  else if(!sent.has(id)){sent.add(id);all({t:'dead',id,by:b.atk===P?D.id:b.atk&&b.atk.pid})}});
+ all({t:'snap',p});all({t:'sync',q:T})},100);
+box.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;const a=t.dataset.a,id=t.dataset.id;
+ if(a=='x')box.style.display='none';
+ else if(a=='cp'){navigator.clipboard?navigator.clipboard.writeText(D.id).then(()=>tt('ID copiado')):tt(D.id)}
+ else if(a=='add'){const q=$('zq').value.replace(/\D/g,'');if(q.length!=8||q==D.id)return tt('ID inválido');dial(q,c=>{c.asked=1;tx(c,{t:'req',name:myName()});tt('Pedido enviado')})}
+ else if(a=='ok'){const r=req[id];delete req[id];addF(id,r.name);tx(on[id],{t:'acc',name:myName()})}
+ else if(a=='inv'){if(host)return tt('Só o líder convida');if(TM.mode=='solo')setMode('duo');dial(id,c=>{c.invited=1;tx(c,{t:'inv',mode:TM.mode});tt('Convite enviado')})}
+ else if(a=='rm'){D.fr=D.fr.filter(f=>f.id!==id);save()}
+ else if(a=='out'){if(host)tx(on[host.id],{t:'leave'});else all({t:'leave'});host=null;for(const k in squad)delete squad[k];renderSlots2()}
+ draw()});
+function open(){box.style.display='block';init2();draw();D.fr.forEach(f=>{if(peer&&peer.open)dial(f.id)})}
+function init2(){if(peer&&!peer.destroyed){if(peer.disconnected)peer.reconnect();return}
+ if(!window.Peer)return;peer=new Peer(PRE+D.id);
+ peer.on('open',()=>{D.fr.forEach(f=>dial(f.id));draw()});peer.on('connection',wire);
+ peer.on('error',e=>{if(e.type=='peer-unavailable')tt('Amigo offline ou ID errado');else if(e.type!='unavailable-id')tt('Sem conexão com os amigos');draw()})}
+document.head.appendChild(Object.assign(document.createElement('script'),{src:'https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js',onload:init2,onerror:()=>tt('Sem internet: amigos indisponíveis')}));
+const nb=Object.assign(document.createElement('button'),{className:'wrb wx',textContent:'👤+',title:'Adicionar amigos',onclick:open});
+const mail=document.querySelector('[data-t="Correio"]');if(mail)mail.before(nb);else $('cn2').appendChild(nb);
+if(ZF.fbtn){const c=ZF.fbtn.cloneNode(true);ZF.fbtn.replaceWith(c);c.addEventListener('click',e=>{e.stopPropagation();open()},true);ZF.fbtn=c}
+})();
 window.ZFO=ZF;
 })();
 </script>
