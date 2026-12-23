@@ -2028,12 +2028,23 @@ function draw(){if(box.style.display!='block')return;const v=($('zq')||{}).value
  +Object.entries(req).map(([id,r])=>row(r.name,'quer ser seu amigo',btn('ok',id,'ACEITAR'))).join('')
  +(D.fr.map(f=>row(f.name,squad[f.id]?'no seu grupo':on[f.id]&&on[f.id].open?'online':'offline',btn('inv',f.id,'CONVIDAR')+btn('rm',f.id,'✕'))).join('')||'<p>Nenhum amigo ainda.</p>')
  +((host||Object.keys(squad).length)?'<div class="zr"><span>'+(host?'No grupo de '+E(host.name)+'. O líder inicia.':'Grupo pronto. Feche e toque em INICIAR.')+'</span>'+btn('out','','SAIR')+'</div>':'')+'</div>'}
+const pops=document.body.appendChild(document.createElement('div'));
+pops.style.cssText='position:fixed;z-index:30;left:50%;transform:translateX(-50%);top:calc(8px + env(safe-area-inset-top,0px));width:min(360px,92vw);display:flex;flex-direction:column;gap:6px';
+['pointerdown','touchstart','touchend'].forEach(n=>pops.addEventListener(n,e=>e.stopPropagation()));
+function closeReq(id){const d=pops.querySelector('[data-id="'+CSS.escape(id)+'"]');if(d)d.remove()}
+function answer(id,yes){const r=req[id];closeReq(id);if(!r)return;if(!on[id]||!on[id].open){delete req[id];tt('O jogador saiu');return draw()}
+ delete req[id];if(yes){addF(id,r.name);tx(on[id],{t:'acc',name:myName()});tt('Agora você e '+r.name+' são amigos! 🎉')}else tx(on[id],{t:'dec'});draw()}
+function popReq(id){closeReq(id);const d=document.createElement('div');d.dataset.id=id;
+ d.style.cssText='display:flex;align-items:center;gap:8px;padding:10px;border-radius:12px;background:#0b1830f2;border:2px solid #ffb62e;font-size:13px';
+ d.innerHTML='<span style="flex:1">👥 <b>'+E(req[id].name)+'</b> mandou um pedido de amizade</span><button class="fbt g">ACEITAR</button><button class="fbt">RECUSAR</button>';
+ const [y,n]=d.querySelectorAll('button');y.onclick=()=>answer(id,true);n.onclick=()=>answer(id,false);
+ pops.appendChild(d);try{snd('beep',900)}catch(e){}}
 function addF(id,name){const f=D.fr.find(f=>f.id===id);if(f)f.name=name;else D.fr.push({id,name});save()}
 function wire(c){const id=c.peer.slice(PRE.length);
  c.on('open',()=>{on[id]=c;tx(c,{t:'hi',name:myName()});draw()});
  c.on('data',m=>{try{got(c,id,m)}catch(e){console.warn(e)}});
  c.on('close',()=>gone(id,c));c.on('error',()=>gone(id,c))}
-function gone(id,c){if(on[id]!==c)return;delete on[id];
+function gone(id,c){if(on[id]!==c)return;delete on[id];delete req[id];closeReq(id);
  if(squad[id]){delete squad[id];if(match)server({t:'dead',id,left:1},id)}
  if(host&&host.id===id){host=null;if(ZF.active){ZF.active=false;show('CONEXÃO PERDIDA','O líder saiu da partida.','INICIAR')}}
  renderSlots2();draw()}
@@ -2043,7 +2054,8 @@ function dial(id,then){const c=on[id];if(c&&c.open)return then&&then(c);
 function renderSlots2(){ZF.party=host||Object.keys(squad).length?{leader:host?host.id:D.id,mode:TM.mode,members:[{id:D.id,name:myName()},...(host?[host]:Object.entries(squad).map(([id,s])=>({id,name:s.name})))]}:null;renderSlots()}
 function got(c,id,m){const f=D.fr.find(f=>f.id===id);
  if(m.t=='hi'){if(f)addF(id,String(m.name).slice(0,12))}
- else if(m.t=='req'){req[id]={name:String(m.name).slice(0,12)};tt('👥 '+req[id].name+' quer ser seu amigo')}
+ else if(m.t=='req'){req[id]={name:String(m.name).slice(0,12)};popReq(id)}
+ else if(m.t=='dec'){if(c.asked)tt('Pedido de amizade recusado')}
  else if(m.t=='acc'){if(c.asked){addF(id,m.name);tt(m.name+' aceitou! 🎉')}}
  else if(!f)return;
  else if(m.t=='inv'){const d=document.createElement('div');d.className='fvi';d.innerHTML='<span><b>'+E(f.name)+'</b> te chamou para '+MNAME[m.mode]+'</span><button class="fbt o">ENTRAR</button>';
@@ -2090,7 +2102,7 @@ box.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return
  if(a=='x')box.style.display='none';
  else if(a=='cp'){navigator.clipboard?navigator.clipboard.writeText(D.id).then(()=>tt('ID copiado')):tt(D.id)}
  else if(a=='add'){const q=$('zq').value.replace(/\D/g,'');if(q.length!=8||q==D.id)return tt('ID inválido');dial(q,c=>{c.asked=1;tx(c,{t:'req',name:myName()});tt('Pedido enviado')})}
- else if(a=='ok'){const r=req[id];delete req[id];addF(id,r.name);tx(on[id],{t:'acc',name:myName()})}
+ else if(a=='ok')answer(id,true);
  else if(a=='inv'){if(host)return tt('Só o líder convida');if(TM.mode=='solo')setMode('duo');dial(id,c=>{c.invited=1;tx(c,{t:'inv',mode:TM.mode});tt('Convite enviado')})}
  else if(a=='rm'){D.fr=D.fr.filter(f=>f.id!==id);save()}
  else if(a=='out'){if(host)tx(on[host.id],{t:'leave'});else all({t:'leave'});host=null;for(const k in squad)delete squad[k];renderSlots2()}
