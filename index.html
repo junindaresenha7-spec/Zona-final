@@ -856,7 +856,7 @@ let SV={co:2500,own:['rec','flo'],eq:'rec',dc:'',tab:1,pv:'rec',xp:0};
 let SVK='zf3d';try{const U=JSON.parse(localStorage.getItem('zf3d_user')||'null');if(U&&U.uid)SVK='zf3d_u_'+U.uid}catch(e){}
 try{const j=JSON.parse(localStorage.getItem(SVK)||'null');if(j&&Array.isArray(j.own))SV=Object.assign(SV,j)}catch(e){}
 let pendLu=null;const sv=()=>{try{localStorage.setItem(SVK,JSON.stringify(SV))}catch(e){}};
-if(!SV.id){SV.id=String(100000000+Math.floor(Math.random()*900000000));sv()}
+if(!SV.id){SV.id=String(10000000+Math.floor(Math.random()*90000000));sv()}
 function rec(win,rk,k,c,x){const h=SV.hist=SV.hist||[],t=SV.pst=SV.pst||{m:0,w:0,k:0,b:12};h.unshift({t:Date.now(),w:win?1:0,r:rk,k,c,x});if(h.length>30)h.length=30;t.m++;if(win)t.w++;t.k+=k;t.b=Math.min(t.b,rk)}
 /* ===== AJUSTES: sensibilidade e HUD ===== */
 const CFD={sg:1,sa:1,ss:1,inv:0,bs:1,bo:1,hs:1,ho:1,cs:18,cc:'#ffffff',co:.9,map:1,fps:1,vg:1,ind:1,gq:'alto',res:1,shq:2,vd:1,gr:1};
@@ -2013,7 +2013,9 @@ const _pickLand=window.pickLand;window.pickLand=function(e){_pickLand(e);const L
 /* ---------- amigos P2P (sem servidor) + duo/esquad contra bots ---------- */
 (function(){
 let D={};try{D=JSON.parse(LS.get('zf_p2p')||'{}')}catch(e){}
-D.id=D.id||String(10000000+Math.random()*9e7|0);D.fr=D.fr||[];
+if(!/^\d{8}$/.test(D.id))D.id=String(10000000+Math.floor(Math.random()*90000000));D.fr=D.fr||[];
+/* o ID do perfil passa a ser o mesmo dos amigos (corrige os antigos de 9 números) */
+if(SV.id!==D.id){SV.id=D.id;sv()}
 const save=()=>LS.set('zf_p2p',JSON.stringify(D));save();
 const PRE='zonafinal3d-',on={},req={},squad={};
 let peer=null,host=null,match=false,sent=new Set();
